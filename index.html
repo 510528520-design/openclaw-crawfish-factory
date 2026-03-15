@@ -87,8 +87,8 @@
         }
 
         .machine-slot {
-            width: 140px;
-            height: 160px;
+            width: 150px;
+            height: 170px;
             margin: 0 10px 20px 10px;
             background: #22313f;
             border: 2px dashed #7f8c8d;
@@ -110,20 +110,21 @@
         }
 
         .machine-name {
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             font-weight: bold;
-            margin-bottom: 5px;
+            margin-bottom: 4px;
         }
 
         .affix-name {
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             font-style: italic;
-            margin-bottom: 5px;
+            margin-bottom: 6px;
         }
 
         .stats {
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             color: #bdc3c7;
+            line-height: 1.4;
         }
 
         .end-furnace {
@@ -203,12 +204,12 @@
         }
 
         /* 日志区 */
-        .log {
+        #log-container {
             position: fixed;
             bottom: 10px;
             right: 10px;
-            width: 280px;
-            max-height: 200px;
+            width: 300px;
+            max-height: 220px;
             overflow-y: auto;
             background: rgba(0,0,0,0.7);
             padding: 10px;
@@ -230,8 +231,8 @@
             }
             
             .machine-slot {
-                width: 110px;
-                height: 130px;
+                width: 120px;
+                height: 140px;
                 font-size: 0.8rem;
                 margin: 0 5px 15px 5px;
             }
@@ -246,7 +247,7 @@
                 font-size: 1.2rem;
             }
 
-            .log {
+            #log-container {
                 display: none;
             }
         }
@@ -254,17 +255,17 @@
 </head>
 <body>
     <div id="header">
-        <div>🦞 龙虾产量: <span id="crawfish-count" class="highlight">0</span> 只</div>
-        <div>每秒产出: <span id="cps" class="highlight">0</span>/s</div>
+        <div>🦞 龙虾现金: <span id="cash" class="highlight">0</span></div>
+        <div>每秒收益: <span id="mps" class="highlight">0</span>/s</div>
         <div>幸运值: <span id="luck" class="highlight">x1.0</span></div>
     </div>
 
     <div id="factory-line">
-        <div class="machine-slot" id="slot1">空工位</div>
-        <div class="machine-slot" id="slot2">空工位</div>
-        <div class="machine-slot" id="slot3">空工位</div>
-        <div class="machine-slot" id="slot4">空工位</div>
-        <div class="machine-slot" id="slot5">空工位</div>
+        <div class="machine-slot" id="slot-0">空工位</div>
+        <div class="machine-slot" id="slot-1">空工位</div>
+        <div class="machine-slot" id="slot-2">空工位</div>
+        <div class="machine-slot" id="slot-3">空工位</div>
+        <div class="machine-slot" id="slot-4">空工位</div>
         <div class="end-furnace">🔥 蒸煮</div>
     </div>
 
@@ -273,218 +274,260 @@
         <button id="roll-btn">🎲 抽取设备</button>
         
         <div id="shop">
-            <button class="upgrade-btn" id="luck-btn">升级幸运 (价格: 100)</button>
+            <button class="upgrade-btn" id="luck-btn">升级幸运 (价格: <span id="luck-cost">100</span>)</button>
             <button class="upgrade-btn" id="auto-btn">自动抽取 (价格: 500)</button>
         </div>
     </div>
 
-    <div class="log" id="log">
-        <div class="log-entry">龙虾工厂已启动，准备生产！</div>
+    <div id="log-container">
+        <div class="log-entry">[系统] 龙虾工厂已启动，准备生产！</div>
     </div>
 
     <script>
-        // 游戏配置
-        let crawfishCount = 0;
+        // 游戏基础配置
+        let cash = 0;
         let luck = 1.0;
         let luckCost = 100;
         let autoCost = 500;
         let autoEnabled = false;
         let autoTimer = null;
-        let slots = [null, null, null, null, null];
+        let pipeline = [null, null, null, null, null]; // 流水线
 
-        // 设备列表
-        const machines = [
-            { name: "手工捕捞", production: 1, color: "#ecf0f1", rarity: "普通", weight: 1000 },
-            { name: "小网捞虾", production: 3, color: "#81c784", rarity: "普通", weight: 500 },
-            { name: "小型养殖池", production: 5, color: "#4fc3f7", rarity: "普通", weight: 200 },
-            { name: "自动投食器", production: 10, color: "#ff8a65", rarity: "稀有", weight: 100 },
-            { name: "水质净化系统", production: 25, color: "#4dd0e1", rarity: "稀有", weight: 50 },
-            { name: "温控养殖舱", production: 50, color: "#ba68c8", rarity: "稀有", weight: 20 },
-            { name: "AI生长加速", production: 100, color: "#ffb74d", rarity: "史诗", weight: 10 },
-            { name: "基因优化技术", production: 250, color: "#f06292", rarity: "史诗", weight: 5 },
-            { name: "量子繁殖设备", production: 500, color: "#9575cd", rarity: "传说", weight: 2 },
-            { name: "【神话】无限龙虾生产线", production: 2000, color: "#f1c40f", rarity: "神话", weight: 0.5 },
-            { name: "【创世】波塞冬渔场", production: 10000, color: "#76ff03", rarity: "创世", weight: 0.05 }
+        // 基础数值
+        const baseCrawfishValue = 1; // 基础龙虾价值
+        const baseSpeed = 1; // 基础流速
+
+        // 基础设备库
+        const equipLibrary = [
+            { name: "手工捕捞", mult: 1.0, color: "#ecf0f1", weight: 1000, powerScore: 1 },
+            { name: "小网捞虾", mult: 1.5, color: "#81c784", weight: 500, powerScore: 2 },
+            { name: "小型养殖池", mult: 2.0, color: "#4fc3f7", weight: 200, powerScore: 3 },
+            { name: "自动投食器", mult: 3.0, color: "#ff8a65", weight: 100, powerScore: 5 },
+            { name: "水质净化系统", mult: 5.0, color: "#4dd0e1", weight: 50, powerScore: 8 },
+            { name: "温控养殖舱", mult: 8.0, color: "#ba68c8", weight: 20, powerScore: 12 },
+            { name: "AI生长加速", mult: 15.0, color: "#ffb74d", weight: 10, powerScore: 20 },
+            { name: "基因优化技术", mult: 30.0, color: "#f06292", weight: 5, powerScore: 35 },
+            { name: "量子繁殖设备", mult: 60.0, color: "#9575cd", weight: 2, powerScore: 60 },
+            { name: "【神话】无限生产线", mult: 200.0, color: "#f1c40f", weight: 0.5, powerScore: 200 },
+            { name: "【创世】波塞冬渔场", mult: 1000.0, color: "#76ff03", weight: 0.05, powerScore: 1000 }
         ];
 
-        // DOM元素
-        const crawfishCountEl = document.getElementById('crawfish-count');
-        const cpsEl = document.getElementById('cps');
-        const luckEl = document.getElementById('luck');
-        const rollBtnEl = document.getElementById('roll-btn');
-        const rollResultEl = document.getElementById('roll-result');
-        const luckBtnEl = document.getElementById('luck-btn');
-        const autoBtnEl = document.getElementById('auto-btn');
-        const logEl = document.getElementById('log');
+        // 词条库
+        const affixLibrary = [
+            { name: "普通的", multMod: 1.0, speedMod: 1.0, crit: 0, color: "#ecf0f1", weight: 1000 },
+            { name: "高效的", multMod: 1.2, speedMod: 1.1, crit: 0, color: "#81c784", weight: 500 },
+            { name: "极速的", multMod: 0.9, speedMod: 1.8, crit: 0, color: "#4fc3f7", weight: 200 },
+            { name: "暴击的", multMod: 1.0, speedMod: 1.0, crit: 0.3, color: "#ff8a65", weight: 100 },
+            { name: "高产的", multMod: 1.5, speedMod: 0.9, crit: 0, color: "#ba68c8", weight: 50 },
+            { name: "神赐的", multMod: 2.0, speedMod: 1.5, crit: 0.5, color: "#f1c40f", weight: 10 },
+            { name: "诅咒的", multMod: 3.0, speedMod: 2.0, crit: -0.5, color: "#e74c3c", weight: 5 }
+        ];
 
-        // 每秒生产逻辑
+        // RNG 核心抽取逻辑
+        function rollRNG() {
+            // 抽基础装备
+            let equipInfo = null;
+            for (let i = equipLibrary.length - 1; i >= 0; i--) {
+                const chance = 1 / equipLibrary[i].weight;
+                if (Math.random() < (chance * luck)) {
+                    equipInfo = equipLibrary[i];
+                    break;
+                }
+            }
+            if (!equipInfo) equipInfo = equipLibrary[0]; // 保底
+
+            // 抽词条
+            let affixInfo = null;
+            for (let i = affixLibrary.length - 1; i >= 0; i--) {
+                const chance = 1 / affixLibrary[i].weight;
+                if (Math.random() < (chance * luck)) {
+                    affixInfo = affixLibrary[i];
+                    break;
+                }
+            }
+            if (!affixInfo) affixInfo = affixLibrary[0]; // 保底
+
+            // 组合成最终物品
+            return {
+                fullName: `[${affixInfo.name}] ${equipInfo.name}`,
+                equipInfo,
+                affixInfo,
+                powerScore: equipInfo.powerScore * affixInfo.multMod * affixInfo.speedMod * (1 + Math.max(0, affixInfo.crit))
+            };
+        }
+
+        // 核心动作：点击抽取
+        document.getElementById('roll-btn').onclick = () => {
+            let result = rollRNG();
+            let chanceStr = `(稀有度权重: ${result.equipInfo.weight})`;
+            log(`<span style="color:${result.equipInfo.color}">抽取到了: [${result.fullName}]</span> ${chanceStr}`);
+            equipToPipeline(result);
+        };
+
+        // 自动装备逻辑：寻找空位，或者替换掉 powerScore 最低的机器
+        function equipToPipeline(newItem) {
+            let targetIdx = -1;
+            let lowestScore = newItem.powerScore;
+            
+            for (let i = 0; i < pipeline.length; i++) {
+                if (pipeline[i] === null) {
+                    targetIdx = i;
+                    break; // 有空位直接放
+                } else if (pipeline[i].powerScore < lowestScore) {
+                    lowestScore = pipeline[i].powerScore;
+                    targetIdx = i;
+                }
+            }
+
+            if (targetIdx !== -1) {
+                if(pipeline[targetIdx] !== null) {
+                    log(`回收了旧设备 [${pipeline[targetIdx].fullName}]`);
+                }
+                pipeline[targetIdx] = newItem;
+                updateUI();
+            } else {
+                log(`背包已满，自动分解了 [${newItem.fullName}]`);
+            }
+        }
+
+        // 升级幸运
+        function buyLuck() {
+            if (cash >= luckCost) {
+                cash -= luckCost;
+                luck += 0.2;
+                luckCost = Math.floor(luckCost * 1.5);
+                log(`幸运倍率提升至 ${luck.toFixed(1)}x!`);
+                updateUI();
+            } else {
+                log(`<span style="color:red">资金不足以升级幸运！</span>`);
+            }
+        }
+
+        // 游戏主循环：每秒结算流水线收益
         setInterval(() => {
-            const totalProduction = slots.reduce((sum, machine) => sum + (machine ? machine.production : 0), 0);
-            crawfishCount += totalProduction;
-            updateUI();
+            let currentMPS = calculatePipelineMPS();
+            cash += currentMPS;
+            document.getElementById('cash').innerText = Math.floor(cash);
         }, 1000);
 
         // 自动抽取
         function startAuto() {
             if (autoTimer) clearInterval(autoTimer);
             if (autoEnabled) {
-                autoTimer = setInterval(() => rollMachine(), 2000);
-            }
-        }
-
-        // 抽取设备
-        function rollMachine() {
-            // 按钮动效
-            rollBtnEl.style.transform = "scale(0.95)";
-            setTimeout(() => rollBtnEl.style.transform = "scale(1)", 100);
-
-            // RNG计算
-            for (let i = machines.length - 1; i >= 0; i--) {
-                const chance = 1 / machines[i].weight;
-                if (Math.random() < (chance * luck)) {
-                    const result = machines[i];
-                    showResult(result);
-                    placeMachine(result);
-                    return;
-                }
-            }
-
-            // 保底
-            const result = machines[0];
-            showResult(result);
-            placeMachine(result);
-        }
-
-        // 显示抽取结果
-        function showResult(machine) {
-            rollResultEl.textContent = `抽到了！【${machine.rarity}】${machine.name}`;
-            rollResultEl.style.color = machine.color;
-            addLog(`获得【${machine.rarity}】${machine.name}，产量 +${machine.production}/s`);
-        }
-
-        // 放置设备到工位
-        function placeMachine(newMachine) {
-            // 先找空位
-            let targetIndex = slots.findIndex(s => s === null);
-            
-            // 没有空位的话找产量最低的替换
-            if (targetIndex === -1) {
-                let minProduction = Infinity;
-                slots.forEach((machine, index) => {
-                    if (machine && machine.production < minProduction && machine.production < newMachine.production) {
-                        minProduction = machine.production;
-                        targetIndex = index;
-                    }
-                });
-            }
-
-            if (targetIndex !== -1) {
-                slots[targetIndex] = newMachine;
-                renderSlots();
-                updateUI();
-            } else {
-                addLog("所有工位都满了，而且都是更高产量的设备~");
-            }
-        }
-
-        // 渲染工位
-        function renderSlots() {
-            slots.forEach((machine, index) => {
-                const slotEl = document.getElementById(`slot${index+1}`);
-                if (machine) {
-                    slotEl.className = "machine-slot equipped";
-                    slotEl.style.borderColor = machine.color;
-                    slotEl.innerHTML = `
-                        <div class="machine-name" style="color:${machine.color}">${machine.name}</div>
-                        <div class="affix-name">${machine.rarity}</div>
-                        <div class="stats">🦞 +${machine.production}/s</div>
-                    `;
-                    slotEl.onclick = () => sellMachine(index);
-                } else {
-                    slotEl.className = "machine-slot";
-                    slotEl.textContent = "空工位";
-                    slotEl.style.borderColor = "";
-                    slotEl.onclick = null;
-                }
-            });
-        }
-
-        // 出售设备
-        function sellMachine(index) {
-            const machine = slots[index];
-            if (!machine) return;
-
-            const sellPrice = machine.production * 10;
-            crawfishCount += sellPrice;
-            slots[index] = null;
-            addLog(`出售 ${machine.name}，获得 ${sellPrice} 只龙虾`);
-            renderSlots();
-            updateUI();
-        }
-
-        // 升级幸运
-        function buyLuck() {
-            if (crawfishCount >= luckCost) {
-                crawfishCount -= luckCost;
-                luck += 0.5;
-                luckCost = Math.floor(luckCost * 1.8);
-                addLog(`幸运值升级到 x${luck.toFixed(1)}！`);
-                updateUI();
-            } else {
-                addLog("龙虾数量不足！");
+                autoTimer = setInterval(() => document.getElementById('roll-btn').click(), 2000);
             }
         }
 
         // 购买自动抽取
-        function buyAuto() {
-            if (crawfishCount >= autoCost && !autoEnabled) {
-                crawfishCount -= autoCost;
+        document.getElementById('auto-btn').onclick = () => {
+            if (cash >= autoCost && !autoEnabled) {
+                cash -= autoCost;
                 autoEnabled = true;
                 startAuto();
-                addLog("开启自动抽取功能！");
+                log("开启自动抽取功能！");
                 updateUI();
             } else if (autoEnabled) {
-                addLog("已经开启自动抽取了！");
+                log("已经开启自动抽取了！");
             } else {
-                addLog("龙虾数量不足！");
+                log(`<span style="color:red">资金不足以开启自动抽取！</span>`);
             }
-        }
+        };
 
-        // 更新UI
-        function updateUI() {
-            crawfishCountEl.textContent = Math.floor(crawfishCount);
-            const totalProduction = slots.reduce((sum, machine) => sum + (machine ? machine.production : 0), 0);
-            cpsEl.textContent = totalProduction;
-            luckEl.textContent = `x${luck.toFixed(1)}`;
-
-            // 更新商店按钮
-            luckBtnEl.textContent = `升级幸运 (价格: ${luckCost})`;
-            luckBtnEl.disabled = crawfishCount < luckCost;
+        // 计算流水线的期望收益 (MPS = Money Per Second)
+        function calculatePipelineMPS() {
+            let value = baseCrawfishValue;
+            let speed = baseSpeed;
             
-            autoBtnEl.textContent = autoEnabled ? "已开启自动抽取" : `自动抽取 (价格: ${autoCost})`;
-            autoBtnEl.disabled = crawfishCount < autoCost || autoEnabled;
+            for (let item of pipeline) {
+                if (!item) continue;
+                
+                // 应用设备和词条的乘区
+                let stepMult = item.equipInfo.mult * item.affixInfo.multMod;
+                value *= stepMult;
+                speed *= item.affixInfo.speedMod;
+                
+                // 暴击与诅咒的期望值计算
+                if (item.affixInfo.crit > 0) {
+                    value *= (1 + item.affixInfo.crit); // 例如20%概率双倍，期望收益增加20%
+                } else if (item.affixInfo.crit < 0) {
+                    value *= (1 + item.affixInfo.crit); // 负数代表销毁概率，例如 -0.5 代表50%几率价值归零
+                }
+            }
+            
+            return value * speed;
         }
 
-        // 添加日志
-        function addLog(text) {
-            const entry = document.createElement('div');
-            entry.className = 'log-entry';
-            entry.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
-            logEl.prepend(entry);
-            if (logEl.children.length > 20) {
-                logEl.removeChild(logEl.lastChild);
+        // 更新界面表现
+        function updateUI() {
+            document.getElementById('luck').innerText = luck.toFixed(1);
+            document.getElementById('luck-cost').innerText = luckCost;
+            
+            let mps = calculatePipelineMPS();
+            document.getElementById('mps').innerText = mps.toFixed(1);
+            
+            // 更新自动按钮状态
+            const autoBtn = document.getElementById('auto-btn');
+            autoBtn.textContent = autoEnabled ? "已开启自动抽取" : `自动抽取 (价格: ${autoCost})`;
+            autoBtn.disabled = cash < autoCost || autoEnabled;
+            document.getElementById('luck-btn').disabled = cash < luckCost;
+            
+            // 更新所有工位
+            for (let i = 0; i < pipeline.length; i++) {
+                let slotDiv = document.getElementById(`slot-${i}`);
+                let item = pipeline[i];
+                
+                if (item) {
+                    slotDiv.className = "machine-slot equipped";
+                    slotDiv.style.borderColor = item.equipInfo.color;
+                    slotDiv.innerHTML = `
+                        <div class="affix-name" style="color:${item.affixInfo.color}">${item.affixInfo.name}</div>
+                        <div class="machine-name" style="color:${item.equipInfo.color}">${item.equipInfo.name}</div>
+                        <div class="stats">
+                            倍率: ${(item.equipInfo.mult * item.affixInfo.multMod).toFixed(1)}x<br>
+                            流速: ${item.affixInfo.speedMod}x<br>
+                            ${item.affixInfo.crit > 0 ? `暴击: +${(item.affixInfo.crit*100).toFixed(0)}%` : 
+                              item.affixInfo.crit < 0 ? `诅咒: ${(item.affixInfo.crit*100).toFixed(0)}%` : ''}
+                        </div>
+                    `;
+                    slotDiv.onclick = () => sellMachine(i);
+                } else {
+                    slotDiv.className = "machine-slot";
+                    slotDiv.textContent = "空工位";
+                    slotDiv.style.borderColor = "";
+                    slotDiv.onclick = null;
+                }
             }
         }
 
-        // 事件绑定
-        rollBtnEl.addEventListener('click', rollMachine);
-        luckBtnEl.addEventListener('click', buyLuck);
-        autoBtnEl.addEventListener('click', buyAuto);
+        // 出售设备
+        function sellMachine(index) {
+            const machine = pipeline[index];
+            if (!machine) return;
+
+            const sellPrice = machine.powerScore * 10;
+            cash += sellPrice;
+            pipeline[index] = null;
+            log(`出售 [${machine.fullName}]，获得 ${Math.floor(sellPrice)} 现金`);
+            updateUI();
+        }
+
+        // 日志系统
+        function log(msg) {
+            let container = document.getElementById('log-container');
+            let entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            container.prepend(entry);
+            
+            // 最多保留20条日志
+            if (container.children.length > 20) {
+                container.removeChild(container.lastChild);
+            }
+        }
 
         // 初始化
-        renderSlots();
         updateUI();
-        addLog("欢迎来到龙虾工厂！点击抽取按钮开始生产小龙虾~");
+        log("欢迎来到龙虾工厂！点击抽取按钮开始生产小龙虾~");
     </script>
 </body>
 </html>
